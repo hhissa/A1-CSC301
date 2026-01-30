@@ -1,0 +1,295 @@
+# UserService
+
+A lightweight Java HTTP microservice responsible for managing users. It supports creating, updating, deleting, and retrieving users stored in an SQLite database. The service is intentionally minimal, using only core Java libraries and JDBC.
+
+---
+
+## Overview
+
+**Responsibilities**
+
+* Manage user records (CRUD)
+* Validate input data (IDs, email format, required fields)
+* Persist users in SQLite
+* Expose a simple HTTP-based API
+
+**Database**
+
+* `users.db`
+
+---
+
+## Startup
+
+### Build & Run
+
+```bash
+javac UserService.java
+java UserService config.json
+```
+
+### Required Argument
+
+| Argument      | Description                |
+| ------------- | -------------------------- |
+| `config.json` | Service configuration file |
+
+If the argument is missing, the service exits with an error.
+
+---
+
+## Configuration
+
+The service reads its configuration from a JSON file.
+
+### Example `config.json`
+
+```json
+{
+  "UserService": {
+    "ip": "127.0.0.1",
+    "port": 8000
+  }
+}
+```
+
+### Fields
+
+| Field  | Type   | Description                   |
+| ------ | ------ | ----------------------------- |
+| `ip`   | string | IP address to bind the server |
+| `port` | number | TCP port to listen on         |
+
+---
+
+## HTTP API
+
+### Base Endpoint
+
+```
+/user
+```
+
+The endpoint supports **POST** (commands) and **GET** (user lookup).
+
+---
+
+## POST /user
+
+Used for **create**, **update**, and **delete** operations. The specific action is determined by the `command` field.
+
+### Headers
+
+```
+Content-Type: application/json
+```
+
+---
+
+### Create User
+
+**Request Body**
+
+```json
+{
+  "command": "create",
+  "id": 1,
+  "username": "alice",
+  "email": "alice@example.com",
+  "password": "secret"
+}
+```
+
+**Validation Rules**
+
+* `id` > 0
+* `username`, `email`, and `password` must be non-empty
+* `email` must match a valid email format
+* User ID must not already exist
+
+**Responses**
+
+| Status            | Meaning                     |
+| ----------------- | --------------------------- |
+| `200 OK`          | User created                |
+| `400 Bad Request` | Invalid or missing fields   |
+| `409 Conflict`    | User with ID already exists |
+
+---
+
+### Update User
+
+Allows **partial updates**. Only provided fields are modified.
+
+**Request Body**
+
+```json
+{
+  "command": "update",
+  "id": 1,
+  "email": "alice.new@example.com"
+}
+```
+
+**Rules**
+
+* `id` is required
+* At least one of `username`, `email`, or `password` must be provided
+* If provided, `email` must be valid
+
+**Responses**
+
+| Status            | Meaning                             |
+| ----------------- | ----------------------------------- |
+| `200 OK`          | User updated                        |
+| `400 Bad Request` | Invalid input or no fields provided |
+| `404 Not Found`   | User does not exist                 |
+
+---
+
+### Delete User
+
+Deletion requires **full user confirmation**.
+
+**Request Body**
+
+```json
+{
+  "command": "delete",
+  "id": 1,
+  "username": "alice",
+  "email": "alice@example.com",
+  "password": "secret"
+}
+```
+
+**Behavior**
+
+* Deletes only if all provided fields match the stored record
+
+**Responses**
+
+| Status             | Meaning                              |
+| ------------------ | ------------------------------------ |
+| `200 OK`           | User deleted                         |
+| `400 Bad Request`  | Missing or invalid fields            |
+| `401 Unauthorized` | User exists but details do not match |
+| `404 Not Found`    | User does not exist                  |
+
+---
+
+## GET /user/{id}
+
+Retrieves a user by ID.
+
+### Example
+
+```
+GET /user/1
+```
+
+### Success Response (`200 OK`)
+
+```json
+{
+  "id": 1,
+  "username": "alice",
+  "email": "alice@example.com"
+}
+```
+
+### Error Responses
+
+| Status            | Meaning                     |
+| ----------------- | --------------------------- |
+| `400 Bad Request` | Invalid ID or malformed URL |
+| `404 Not Found`   | User does not exist         |
+
+---
+
+## Database Schema
+
+### Users (`users.db`)
+
+```sql
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL,
+  email TEXT NOT NULL,
+  password TEXT NOT NULL
+);
+```
+
+---
+
+## Concurrency
+
+* Uses a fixed thread pool of **20 threads**
+* SQLite manages file-level locking
+* No explicit synchronization in application code
+
+---
+
+## JSON Parsing Notes
+
+* JSON parsing is implemented manually using string operations
+* No external JSON libraries are used
+* Missing or malformed fields typically result in `400 Bad Request`
+
+This approach is intentionally minimal and fragile.
+
+---
+
+## Limitations
+
+* Passwords are stored in **plain text** (not secure)
+* No authentication or session management
+* No pagination or user listing endpoint
+* No structured error responses
+* Manual JSON parsing
+
+---
+
+## Suggested Improvements
+
+* Hash and salt passwords
+* Use a JSON library (Jackson / Gson)
+* Add authentication and authorization
+* Add `GET /users` listing endpoint
+* Return structured JSON error responses
+
+---
+
+## Example cURL Commands
+
+### Create User
+
+```bash
+curl -X POST http://127.0.0.1:8000/user \
+  -H "Content-Type: application/json" \
+  -d '{
+    "command": "create",
+    "id": 1,
+    "username": "alice",
+    "email": "alice@example.com",
+    "password": "secret"
+  }'
+```
+
+### Get User
+
+```bash
+curl http://127.0.0.1:8000/user/1
+```
+
+---
+
+## Summary
+
+UserService is a minimal CRUD microservice demonstrating:
+
+* HTTP handling with `HttpServer`
+* JDBC with SQLite
+* Input validation and error mapping
+* Command-based POST APIs
+

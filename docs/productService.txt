@@ -1,0 +1,302 @@
+
+# ProductService
+
+A lightweight Java HTTP microservice for managing products. It supports creating, updating, deleting, and retrieving products stored in an SQLite database. The service uses only core Java libraries and JDBC, making it suitable for coursework, demos, or small systems.
+
+---
+
+## Overview
+
+**Responsibilities**
+
+* Manage product records (CRUD)
+* Validate request payloads
+* Persist products in SQLite
+* Expose a simple HTTP API
+
+**Database**
+
+* `products.db`
+
+---
+
+## Startup
+
+### Build & Run
+
+```bash
+javac ProductService.java
+java ProductService config.json
+```
+
+### Required Argument
+
+| Argument      | Description                |
+| ------------- | -------------------------- |
+| `config.json` | Service configuration file |
+
+If the argument is missing, the service exits with an error.
+
+---
+
+## Configuration
+
+The service reads its configuration from a JSON file.
+
+### Example `config.json`
+
+```json
+{
+  "ProductService": {
+    "ip": "127.0.0.1",
+    "port": 8001
+  }
+}
+```
+
+### Fields
+
+| Field  | Type   | Description                   |
+| ------ | ------ | ----------------------------- |
+| `ip`   | string | IP address to bind the server |
+| `port` | number | TCP port to listen on         |
+
+---
+
+## HTTP API
+
+### Base Endpoint
+
+```
+/product
+```
+
+The endpoint supports **POST** (commands) and **GET** (product lookup).
+
+---
+
+## POST /product
+
+Used for **create**, **update**, and **delete** operations. The action is determined by the `command` field.
+
+### Headers
+
+```
+Content-Type: application/json
+```
+
+---
+
+### Create Product
+
+**Request Body**
+
+```json
+{
+  "command": "create",
+  "id": 1,
+  "name": "Keyboard",
+  "description": "Mechanical keyboard",
+  "price": 99.99,
+  "quantity": 10
+}
+```
+
+**Validation Rules**
+
+* `id` > 0
+* `name` and `description` must be non-empty
+* `price` ≥ 0
+* `quantity` ≥ 0
+* Product ID must not already exist
+
+**Responses**
+
+| Status            | Meaning                        |
+| ----------------- | ------------------------------ |
+| `200 OK`          | Product created                |
+| `400 Bad Request` | Invalid or missing fields      |
+| `409 Conflict`    | Product with ID already exists |
+
+---
+
+### Update Product
+
+Allows **partial updates**. Only provided fields are modified.
+
+**Request Body**
+
+```json
+{
+  "command": "update",
+  "id": 1,
+  "price": 89.99,
+  "quantity": 15
+}
+```
+
+**Rules**
+
+* `id` is required
+* At least one updatable field must be present
+* Fields must pass validation if provided
+
+**Responses**
+
+| Status            | Meaning                             |
+| ----------------- | ----------------------------------- |
+| `200 OK`          | Product updated                     |
+| `400 Bad Request` | Invalid input or no fields provided |
+| `404 Not Found`   | Product does not exist              |
+
+---
+
+### Delete Product
+
+Deletion requires **full product confirmation**.
+
+**Request Body**
+
+```json
+{
+  "command": "delete",
+  "id": 1,
+  "name": "Keyboard",
+  "price": 89.99,
+  "quantity": 15
+}
+```
+
+**Behavior**
+
+* Deletes only if all provided fields match the stored record
+
+**Responses**
+
+| Status             | Meaning                                 |
+| ------------------ | --------------------------------------- |
+| `200 OK`           | Product deleted                         |
+| `400 Bad Request`  | Invalid input                           |
+| `401 Unauthorized` | Product exists but details do not match |
+| `404 Not Found`    | Product does not exist                  |
+
+---
+
+## GET /product/{id}
+
+Retrieves a product by ID.
+
+### Example
+
+```
+GET /product/1
+```
+
+### Success Response (`200 OK`)
+
+```json
+{
+  "id": 1,
+  "name": "Keyboard",
+  "description": "Mechanical keyboard",
+  "price": 99.99,
+  "quantity": 10
+}
+```
+
+### Error Responses
+
+| Status            | Meaning                     |
+| ----------------- | --------------------------- |
+| `400 Bad Request` | Invalid ID or malformed URL |
+| `404 Not Found`   | Product does not exist      |
+
+---
+
+## Database Schema
+
+### Products (`products.db`)
+
+```sql
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  price REAL NOT NULL,
+  quantity INTEGER NOT NULL
+);
+```
+
+---
+
+## Concurrency
+
+* Uses a fixed thread pool of **20 threads**
+* SQLite handles locking internally
+* No application-level synchronization
+
+---
+
+## JSON Parsing Notes
+
+* JSON is parsed manually (string-based)
+* No external JSON libraries are used
+* Missing fields, malformed numbers, or invalid commands result in `400 Bad Request`
+
+This approach is intentionally minimal and fragile by design.
+
+---
+
+## Limitations
+
+* No authentication or authorization
+* No pagination or product listing
+* No schema migration support
+* No structured error responses
+* Manual JSON parsing
+
+---
+
+## Suggested Improvements
+
+* Use a JSON library (Jackson / Gson)
+* Add `GET /products` for listing
+* Add request validation and DTOs
+* Return structured JSON error messages
+* Add optimistic locking for updates
+
+---
+
+## Example cURL Commands
+
+### Create
+
+```bash
+curl -X POST http://127.0.0.1:8001/product \
+  -H "Content-Type: application/json" \
+  -d '{
+    "command": "create",
+    "id": 1,
+    "name": "Keyboard",
+    "description": "Mechanical keyboard",
+    "price": 99.99,
+    "quantity": 10
+  }'
+```
+
+### Get
+
+```bash
+curl http://127.0.0.1:8001/product/1
+```
+
+---
+
+## Summary
+
+ProductService is a minimal CRUD microservice demonstrating:
+
+* HTTP handling using `HttpServer`
+* JDBC with SQLite
+* Command-based POST APIs
+* Basic validation and error handling

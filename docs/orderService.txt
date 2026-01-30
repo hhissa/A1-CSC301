@@ -1,0 +1,256 @@
+# OrderService
+
+A lightweight Java HTTP microservice responsible for placing orders. It validates users and products, updates product inventory, and records orders using SQLite databases. The service is designed to be simple, dependency-light, and suitable for coursework or small-scale systems.
+
+---
+
+## Overview
+
+**Responsibility**
+
+* Accept `POST /order` requests
+* Validate request payload
+* Ensure referenced user and product exist
+* Ensure sufficient product inventory
+* Atomically:
+
+  * Decrement product quantity
+  * Insert an order record
+
+**Datastores**
+
+* `users.db` (users)
+* `products.db` (products)
+* `orders.db` (orders)
+
+Each database is accessed independently via JDBC (SQLite).
+
+---
+
+## Startup
+
+### Build & Run
+
+```bash
+javac OrderService.java
+java OrderService config.json
+```
+
+### Required Argument
+
+| Argument      | Description                |
+| ------------- | -------------------------- |
+| `config.json` | Service configuration file |
+
+If missing, the service exits with an error.
+
+---
+
+## Configuration
+
+The service reads its configuration from a JSON file.
+
+### Example `config.json`
+
+```json
+{
+  "OrderService": {
+    "ip": "127.0.0.1",
+    "port": 8002
+  }
+}
+```
+
+### Fields
+
+| Field  | Type   | Description                   |
+| ------ | ------ | ----------------------------- |
+| `ip`   | string | IP address to bind the server |
+| `port` | number | TCP port to listen on         |
+
+---
+
+## HTTP API
+
+### Endpoint
+
+```
+POST /order
+```
+
+### Headers
+
+```
+Content-Type: application/json
+```
+
+### Request Body
+
+```json
+{
+  "command": "place order",
+  "product_id": 1,
+  "user_id": 42,
+  "quantity": 3
+}
+```
+
+### Fields
+
+| Field        | Type   | Required | Description                     |
+| ------------ | ------ | -------- | ------------------------------- |
+| `command`    | string | yes      | Must be exactly `"place order"` |
+| `product_id` | int    | yes      | ID of the product               |
+| `user_id`    | int    | yes      | ID of the user                  |
+| `quantity`   | int    | yes      | Quantity to order (must be > 0) |
+
+---
+
+## Responses
+
+### Success
+
+| Status   | Meaning                   |
+| -------- | ------------------------- |
+| `200 OK` | Order placed successfully |
+
+No response body is returned.
+
+---
+
+### Client Errors
+
+| Status            | When it Occurs                                               |
+| ----------------- | ------------------------------------------------------------ |
+| `400 Bad Request` | Invalid JSON, missing fields, invalid numbers, wrong command |
+| `404 Not Found`   | User or product does not exist                               |
+| `409 Conflict`    | Requested quantity exceeds available inventory               |
+
+---
+
+### Server Errors
+
+| Status                      | Meaning                                               |
+| --------------------------- | ----------------------------------------------------- |
+| `500 Internal Server Error` | Unexpected failure (DB error, rollback failure, etc.) |
+
+---
+
+## Database Schema
+
+### Orders (`orders.db`)
+
+```sql
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  quantity INTEGER NOT NULL
+);
+```
+
+### Expected External Tables
+
+#### Users (`users.db`)
+
+```sql
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  ...
+);
+```
+
+#### Products (`products.db`)
+
+```sql
+CREATE TABLE products (
+  id INTEGER PRIMARY KEY,
+  quantity INTEGER NOT NULL,
+  ...
+);
+```
+
+---
+
+## Transaction Behavior
+
+Order placement uses **manual transactions** across two databases:
+
+1. Validate user and product existence
+2. Fetch available product quantity
+3. Begin transactions on:
+
+   * `products.db`
+   * `orders.db`
+4. Update product inventory
+5. Insert order record
+6. Commit both transactions
+
+If **any step fails**, both databases are rolled back to preserve consistency.
+
+---
+
+## Concurrency
+
+* Uses a fixed thread pool of **20 threads**
+* SQLite handles file-level locking
+* No explicit synchronization is performed at the application level
+
+---
+
+## JSON Parsing Notes
+
+* JSON is parsed manually (string-based)
+* No external JSON library is used
+* Missing or invalid fields result in `400 Bad Request`
+* Numeric fields must match the regex `-?\d+`
+
+This is intentionally minimal and not suitable for complex JSON.
+
+---
+
+## Limitations
+
+* No authentication or authorization
+* No pagination or order querying
+* No response body or structured error payloads
+* Cross-database transactions are **not truly atomic** (best-effort only)
+* Manual JSON parsing is fragile
+
+---
+
+## Suggested Improvements
+
+* Use a JSON library (Jackson / Gson)
+* Add order querying endpoints (`GET /order/{id}`)
+* Add request/response logging
+* Use a single database or proper 2PC
+* Return structured JSON responses
+* Validate inventory updates using `WHERE quantity >= ?`
+
+---
+
+## Example cURL Request
+
+```bash
+curl -X POST http://127.0.0.1:8002/order \
+  -H "Content-Type: application/json" \
+  -d '{
+    "command": "place order",
+    "product_id": 1,
+    "user_id": 42,
+    "quantity": 2
+  }'
+```
+
+---
+
+## Summary
+
+OrderService is a minimal, educational microservice demonstrating:
+
+* HTTP handling with `HttpServer`
+* JDBC + SQLite usage
+* Basic transactional logic
+* Simple microservice architecture
+
